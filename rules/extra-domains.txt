@@ -1,0 +1,1 @@
+# One exact hostname per line. Add only verified playback/CDN hosts. No URLs or credentials.

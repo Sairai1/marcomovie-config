@@ -3,6 +3,35 @@ import {discoverSearch,discoverDetail} from "./discovery.js";
 import {archiveSearch,archiveDetail,panSouSearch,panSouDetail,watchmodeSearch,watchmodeDetail,externalHome} from "./external-engines.js";
 
 const memory=new Map();
+
+const routingFiles = new Set(["MarcoMovie.list", "MarcoMovie.yaml"]);
+async function routingResponse(name, method) {
+  const headers = {"content-type": "text/plain; charset=utf-8",
+    "cache-control": "public, max-age=300", "x-content-type-options": "nosniff"};
+  try {
+    const cached = fromMemory("routing:" + name);
+    let body = cached;
+    if (!body) {
+      const result = await fetch("https://raw.githubusercontent.com/Sairai1/marcomovie-config/main/rules/" + name,
+        {redirect:"error", signal:AbortSignal.timeout(5000)});
+      if (!result.ok) throw Error("rule upstream unavailable");
+      body = await result.text();
+      if (!body || body.length > 131072) throw Error("invalid rules");
+      const lines = body.trim().split(/\r?\n/);
+      const pattern = /^DOMAIN,[a-z0-9.-]+$/;
+      const valid = name.endsWith(".list") ? lines.every(x=>pattern.test(x)) :
+        lines[0]==="payload:" && lines.length>1 &&
+        lines.slice(1).every(x=>x.startsWith("  - '")&&x.endsWith("'")&&pattern.test(x.slice(5,-1)));
+      if (!valid) throw Error("invalid rules");
+      toMemory("routing:" + name, body, 300000);
+    }
+    return new Response(method==="HEAD"?null:body,{headers});
+  } catch {
+    return new Response(method==="HEAD"?null:"Rules temporarily unavailable\n",
+      {status:502,headers:{...headers,"cache-control":"no-store"}});
+  }
+}
+
 function response(data,status=200,ttl=30){
   return new Response(JSON.stringify(data),{status,headers:{
     "content-type":"application/json; charset=utf-8",
@@ -48,6 +77,7 @@ async function handle(request,env={}){
   if(request.method==="OPTIONS")return response({ok:true},200,600);
   if(request.method!=="GET"&&request.method!=="HEAD")return response({code:0,msg:"GET only",list:[]},405,0);
   const u=new URL(request.url),path=u.pathname.replace(/\/$/,"");
+  if(path.startsWith("/rules/")&&routingFiles.has(path.slice(7)))return routingResponse(path.slice(7),request.method);
   if(path==="/health")return response({ok:true,name:"MarcoSearch Workers",
     version:"1.3.0",runtime:"cloudflare",
     engines:["cms-aggregate","cms-shard-1","cms-shard-2","cms-shard-3",

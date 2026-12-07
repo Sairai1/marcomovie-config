@@ -1,0 +1,52 @@
+name: Update MarcoMovie routing rules
+on:
+  push:
+    branches: [main]
+    paths:
+      - all.json
+      - rules/extra-domains.txt
+      - rules/exclude-domains.txt
+      - tools/generate_routing_rules.py
+      - tools/test_routing_rules.py
+      - .github/workflows/update-routing-rules.yml
+  pull_request:
+    paths:
+      - all.json
+      - rules/**
+      - tools/generate_routing_rules.py
+      - tools/test_routing_rules.py
+      - .github/workflows/update-routing-rules.yml
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: marco-routing-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tools -p test_routing_rules.py
+      - run: python3 tools/generate_routing_rules.py
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: validate
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: python3 tools/generate_routing_rules.py
+      - name: Commit only changed rules
+        run: |
+          git add rules/MarcoMovie.list rules/MarcoMovie.yaml
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'chore: refresh MarcoMovie routing rules'
+          git push origin HEAD:main
