@@ -9,5 +9,15 @@
     "UPSTREAM_TIMEOUT_MS": "2400",
     "DETAIL_BACKUP_GRACE_MS": "260",
     "DETAIL_TIMEOUT_MS": "3400"
-  }
+  },
+  "ratelimits": [
+    {
+      "name": "CMS_RATE_LIMITER",
+      "namespace_id": "930721",
+      "simple": {
+        "limit": 90,
+        "period": 60
+      }
+    }
+  ]
 }
