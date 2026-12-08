@@ -4,6 +4,7 @@
  * Browser/Workers Web APIs only. No Node built-ins.
  */
 import {snapshotSites,snapshotFilms} from "./snapshot.js";
+import {recordHealth,sourcePenalty,rankLines} from "./playback-health.js";
 const CONFIG_URL="https://raw.githubusercontent.com/Sairai1/marcomovie-config/main/all.json";
 const CATALOG_URL="https://raw.githubusercontent.com/Sairai1/marcomovie-config/main/catalogs/cult-films.json";
 let configMemo=null;
@@ -278,19 +279,8 @@ export async function search(term,page,data,opts={}){
 
 // Cloudflare isolates retain this small best-effort speed table between requests.
 // It prioritizes faster CMS detail providers without affecting source discovery.
-const detailStats=new Map();
-function speedScore(key){
-  const rec=detailStats.get(key);
-  return rec ? rec.ms+rec.failures*1100 : 1800;
-}
-function recordDetailSpeed(key,ms,usable){
-  const previous=detailStats.get(key);
-  const next={ms:previous?Math.round(previous.ms*0.65+ms*0.35):ms,
-    failures:usable?0:Math.min(4,(previous?.failures||0)+1)};
-  if(detailStats.size>=100&&!detailStats.has(key))
-    detailStats.delete(detailStats.keys().next().value);
-  detailStats.set(key,next);
-}
+function speedScore(key){return sourcePenalty(key);}
+function recordDetailSpeed(key,ms,usable){recordHealth(key,ms,usable);}
 function playableLines(item){
   const names=String(item?.vod_play_from||"").split("$$$");
   const chunks=String(item?.vod_play_url||"").split("$$$");
@@ -312,18 +302,19 @@ function combineDetails(obtained,encoded){
   const primary=usable[0];
   const lines=[];
   const keys=new Set();
-  for(const {site,item} of usable){
+  for(const {site,item,latencyMs} of usable){
     for(const line of playableLines(item)){
-      const key=site.key+"|"+line.url;
+      const key=line.url;
       if(keys.has(key))continue;
       keys.add(key);
       lines.push({name:(site.name||site.key).slice(0,30)+" · "+line.name,
-        url:line.url});
+        url:line.url,siteKey:site.key,latencyMs});
     }
   }
+  const ordered=rankLines(lines);
   return [{...primary.item,vod_id:encoded,
-    vod_play_from:lines.map(x=>x.name).join("$$$"),
-    vod_play_url:lines.map(x=>x.url).join("$$$"),
+    vod_play_from:ordered.map(x=>x.name).join("$$$"),
+    vod_play_url:ordered.map(x=>x.url).join("$$$"),
     vod_remarks:usable.length+" 个来源 · "+lines.length+" 条播放线路"}];
 }
 

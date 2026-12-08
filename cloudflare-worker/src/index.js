@@ -79,7 +79,7 @@ async function handle(request,env={}){
   const u=new URL(request.url),path=u.pathname.replace(/\/$/,"");
   if(path.startsWith("/rules/")&&routingFiles.has(path.slice(7)))return routingResponse(path.slice(7),request.method);
   if(path==="/health")return response({ok:true,name:"MarcoSearch Workers",
-    version:"1.3.0",runtime:"cloudflare",
+    version:"1.4.0",runtime:"cloudflare",
     engines:["cms-aggregate","cms-shard-1","cms-shard-2","cms-shard-3",
       "wikidata","apple-itunes","tvmaze","tmdb-optional",
       "internet-archive","pansou-optional","watchmode-optional"]},200,30);
@@ -159,7 +159,7 @@ async function handle(request,env={}){
       });
       output=searchResponse(result,data,shard);
     }
-    toMemory(key,output,hasDetail?180000:externalKind==="watchmode"?360000:75000);
+    toMemory(key,output,hasDetail?45000:externalKind==="watchmode"?360000:75000);
     return response(output,200,20);
   }catch(err){
     console.error("MarcoSearch upstream failure:",String(err?.message||"unknown").slice(0,180));
