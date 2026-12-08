@@ -131,3 +131,13 @@ Worker /health 版本：1.2.0。正式訂閱目前 57 個影視與搜尋入口�
 - **限制：** 本加速只縮短詳情 API 的等待時間，並不代理或加速第三方 M3U8/MP4 影音內容；若開始播放後仍緩衝，應切換不同播放線路或合法串流平台。
 
 健康檢查 `/health` 的新版本：1.3.0。直播配置及原訂閱 URL 保持不變。
+
+
+## 安全加固（2026-12-08）
+
+- CMS 上游只允许规范化后的公开 HTTPS 域名；拒绝 IP 字面量（包括十六进制/十进制写法）、IPv6、内网域名、凭据、端口及 URL 片段。禁止自动跟随重定向。**限制：域名 DNS 解析后的私网地址、DNS rebinding 仍需在边缘网络层进一步控制。**
+- 通过 Cloudflare 原生 Rate Limiting binding `CMS_RATE_LIMITER` 对搜索和详情分别实施约 90 次／IP／分钟的限制。超过返回 HTTP 429 与 Retry-After: 60。Cloudflare 限速是按节点近似统计，并非全球严格配额。健康检查和规则文件不受影响。
+- 当未配置绑定或限速服务故障时为兼容性而放行；正式环境请确认 Wrangler 成功部署 binding，并监控 429、5xx 与 Worker 使用量。
+- 不把密钥写入 `wrangler.jsonc` 的 `vars`；TMDB / Watchmode / PanSou 的令牌应使用 Cloudflare Worker Secrets。
+- 推荐在 GitHub 仓库 Settings → Security → Code security 启用 Secret scanning 与 Push protection；这需要仓库所有者在 GitHub 页面完成。
+- 为避免误伤使用 iPhone、VPN、共享出口的用户，限速阈值设得相对宽松；可在观察日志后再调整。
