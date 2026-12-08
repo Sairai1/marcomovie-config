@@ -486,3 +486,42 @@ test("Fastest responding playable CMS is first in the iOS playback line list",as
  assert.match(video[0].vod_play_from.split("$$$")[0],/second/);
  assert.match(video[0].vod_play_url.split("$$$")[0],/second\.example\.org/);
 });
+
+
+test("CMS security rejects local networks, IP disguises, unsafe hostnames and credentials",async()=>{
+ const {isPublicHttpsEndpoint}=await import("../src/security.js");
+ for(const url of [
+   "http://cms.example.org/api.php","https://127.0.0.1/api.php",
+   "https://0x7f000001/api.php","https://2130706433/api.php",
+   "https://[::1]/api.php","https://localhost/api.php",
+   "https://cms.local/api.php","https://cms.internal/api.php",
+   "https://cms.test/api.php","https://user:pass@cms.example.org/api.php",
+   "https://cms.example.org:8443/api.php",
+   "https://cms.example.org/api.php#fragment"
+ ])assert.equal(isPublicHttpsEndpoint(url),false,url);
+ assert.equal(isPublicHttpsEndpoint("https://first.example.org/api.php/provide/vod/"),true);
+});
+test("Native limiter blocks abusive searches before upstream requests and exempts health",async()=>{
+ let calls=0;
+ const limiter={limit:async ({key})=>{calls++;assert.match(key,/\|search$/);return {success:false};}};
+ const env={CMS_RATE_LIMITER:limiter};
+ const req=new Request("https://unit.test/api.php/provide/vod/?ac=detail&wd=security-test",{
+   headers:{"CF-Connecting-IP":"203.0.113.22"}});
+ const res=await worker.fetch(req,env);
+ assert.equal(res.status,429);
+ assert.equal(res.headers.get("retry-after"),"60");
+ assert.equal(calls,1);
+ const health=await worker.fetch(new Request("https://unit.test/health"),env);
+ assert.equal(health.status,200);
+ assert.equal(calls,1);
+});
+test("Native limiter permits requests when quota is available",async()=>{
+ const {allowRequest}=await import("../src/security.js");
+ let seen;
+ const limiter={limit:async opts=>{seen=opts;return {success:true};}};
+ const req=new Request("https://unit.test/api.php/provide/vod/?ac=detail&ids=x",{
+   headers:{"CF-Connecting-IP":"203.0.113.7"}});
+ assert.equal(await allowRequest(req,{CMS_RATE_LIMITER:limiter},"detail"),true);
+ assert.equal(seen.key,"203.0.113.7|detail");
+ assert.equal(await allowRequest(req,{},"detail"),true);
+});
