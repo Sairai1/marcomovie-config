@@ -1,4 +1,5 @@
 import {loadData,fastDetailData,search,details,home} from "./engine.js";
+import {allowRequest} from "./security.js";
 import {discoverSearch,discoverDetail} from "./discovery.js";
 import {archiveSearch,archiveDetail,panSouSearch,panSouDetail,watchmodeSearch,watchmodeDetail,externalHome} from "./external-engines.js";
 
@@ -105,6 +106,18 @@ async function handle(request,env={}){
   const hasSearch=!!keyword&&["detail","videolist","list"].includes(ac);
   if(!hasDetail&&!hasSearch)return response(externalKind?externalHome(externalKind):
     isDiscover?discoveryHome():home(),200,120);
+  // Apply a native Cloudflare per-IP quota before any costly upstream fetch.
+  // Public metadata routes remain usable; health and routing files are exempt.
+  try {
+    if(!(await allowRequest(request,env,hasDetail?"detail":"search"))){
+      const blocked=response({code:0,msg:"Too many requests. Retry shortly.",list:[]},429,0);
+      blocked.headers.set("retry-after","60");
+      return blocked;
+    }
+  }catch(err){
+    console.warn("rate limiter unavailable",String(err?.message||"unknown").slice(0,80));
+    // Keep legitimate playback working if Cloudflare's limiter is unavailable.
+  }
 
   // CMS composite IDs are globally valid across the three shards.
   // Share the same cached detail no matter which search shard found the film.
