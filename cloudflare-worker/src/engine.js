@@ -4,6 +4,7 @@
  * Browser/Workers Web APIs only. No Node built-ins.
  */
 import {snapshotSites,snapshotFilms} from "./snapshot.js";
+import {isPublicHttpsEndpoint} from "./security.js";
 import {recordHealth,sourcePenalty,rankLines} from "./playback-health.js";
 const CONFIG_URL="https://raw.githubusercontent.com/Sairai1/marcomovie-config/main/all.json";
 const CATALOG_URL="https://raw.githubusercontent.com/Sairai1/marcomovie-config/main/catalogs/cult-films.json";
@@ -12,15 +13,9 @@ const normal=(s)=>String(s??"").normalize("NFKC").toLowerCase().replace(/[\s\p{P
 export {normal as normalize};
 
 export function safeSite(site){
-  if(!site||Number(site.type)!==1||Number(site.searchable)===0||typeof site.api!=="string")return false;
-  try{
-    const u=new URL(site.api);
-    return u.protocol==="https:"&&!u.username&&!u.password&&!u.port
-      &&u.hostname.includes(".")&&!/^(?:\d+\.){3}\d+$/.test(u.hostname)
-      &&/^[a-z0-9.-]+$/i.test(u.hostname)
-      &&!/(^|\.)(localhost|local|internal|test|invalid)$/.test(u.hostname)
-      &&u.hostname!=="raw.githubusercontent.com"&&!/^marco_/i.test(String(site.key));
-  }catch{return false;}
+  return !!site&&Number(site.type)===1&&Number(site.searchable)!==0&&
+    !/^marco_/i.test(String(site.key))&&
+    typeof site.api==="string"&&isPublicHttpsEndpoint(site.api);
 }
 function timeoutPromise(ms){
   const ctrl=new AbortController();
