@@ -31,9 +31,11 @@ export function rankLines(lines) {
   return lines.map((line, index) => {
     const q = lineQuality(line.url);
     // Direct media format is a compatibility hint, not a speed measurement.
+    // CMS detail latency is NOT media segment throughput. Do not promote a
+    // stream just because its catalogue API answered quickly. Prefer
+    // compatible direct HTTPS URLs, then keep original source order stable.
     const score = (q.valid ? 0 : 2000) + (q.direct ? 0 : 350)
-      + (q.secure ? 0 : 100) + sourcePenalty(line.siteKey)
-      + Math.min(4500, line.latencyMs ?? 4500);
+      + (q.secure ? 0 : 100) + Math.min(800, sourcePenalty(line.siteKey));
     return {line, index, score};
   }).sort((a,b) => a.score - b.score || a.index - b.index).map(x => x.line);
 }
