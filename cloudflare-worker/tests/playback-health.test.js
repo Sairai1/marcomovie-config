@@ -19,3 +19,9 @@ test("unknown and alternate lines stay available",()=>{
  const lines=[{url:"E1$custom:opaque",latencyMs:1},{url:"E1$https://cdn.example.org/video.mp4",latencyMs:50}];
  assert.deepEqual(rankLines(lines),[lines[1],lines[0]]);
 });
+
+test("CMS detail speed must not be treated as media segment throughput",()=>{
+ const slowDetail={url:"E1$https://cdn.example.org/film.m3u8",latencyMs:3000,siteKey:"neutral-a"};
+ const fastDetail={url:"E1$https://cdn.example.org/film2.m3u8",latencyMs:10,siteKey:"neutral-b"};
+ assert.deepEqual(rankLines([slowDetail,fastDetail]),[slowDetail,fastDetail]);
+});
