@@ -46,7 +46,7 @@ export function markedAsAdLine(name) {
   const label = String(name || "");
   if (/无广告|無廣告|去广告|去廣告|免广告|免廣告|no[ -]?ads?/i.test(label)) return false;
   return /广告|廣告|贴片|貼片|插播|片头广告|片頭廣告/i.test(label)
-    || /(?:^|[\\s_\\-|·()【\\[）])(?:ads?|pre-?roll)(?=$|[\\s_\\-|·()】\\]）])/i.test(label);
+    || /(?:^|[^a-z])(?:ads?|pre-?roll)(?:$|[^a-z])/i.test(label);
 }
 export function rankLines(lines) {
   const sorted = lines.map((line, index) => {
