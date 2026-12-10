@@ -59,5 +59,5 @@ test("Explicit ad-labelled routes are deprioritized but retained",()=>{
  assert.equal(markedAsAdLine("Adventure CDN"),false);
  assert.equal(markedAsAdLine("预告"),false);
  assert.equal(markedAsAdLine("AD · HLS"),true);
- assert.equal(markedAsAdLine("无广告"),true);
+ assert.equal(markedAsAdLine("无广告"),false);
 });
