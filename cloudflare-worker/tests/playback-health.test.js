@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {lineQuality,rankLines,recordHealth,sourcePenalty,playbackHost} from "../src/playback-health.js";
+import {lineQuality,rankLines,recordHealth,sourcePenalty,playbackHost,markedAsAdLine} from "../src/playback-health.js";
 test("HLS and MP4 compatibility hints preserve signed URL",()=>{
  const url="E1$https://cdn.example.org/a.m3u8?token=abc";
  assert.deepEqual(lineQuality(url),{valid:1,direct:1,secure:1});
@@ -47,4 +47,17 @@ test("Multiple episodes use their first valid media URL; non-media lines remain"
   {url:"E1$https://other.example.org/c.m3u8"}
  ];
  assert.deepEqual(rankLines(lines),[lines[0],lines[3],lines[1],lines[2]]);
+});
+
+test("Explicit ad-labelled routes are deprioritized but retained",()=>{
+ const lines=[
+   {name:"片頭廣告 · HLS",url:"E$https://ads-cdn.example.org/stream.m3u8"},
+   {name:"正片 · HLS",url:"E$https://normal.example.org/stream.m3u8"},
+   {name:"广告版",url:"E$https://other.example.org/stream.m3u8"}
+ ];
+ assert.deepEqual(rankLines(lines),[lines[1],lines[0],lines[2]]);
+ assert.equal(markedAsAdLine("Adventure CDN"),false);
+ assert.equal(markedAsAdLine("预告"),false);
+ assert.equal(markedAsAdLine("AD · HLS"),true);
+ assert.equal(markedAsAdLine("无广告"),true);
 });
