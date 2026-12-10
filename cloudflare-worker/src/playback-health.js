@@ -40,14 +40,21 @@ export function playbackHost(value) {
   }
   return null;
 }
+// Only explicit advertising labels, not generic strings such as "adventure".
+// Prefer a clean alternative, but retain ad-labelled lines as fallbacks.
+export function markedAsAdLine(name) {
+  const label = String(name || "");
+  return /广告|廣告|贴片|貼片|插播|片头广告|片頭廣告/i.test(label)
+    || /(?:^|[\\s_\\-|·()【\\[）])(?:ads?|pre-?roll)(?=$|[\\s_\\-|·()】\\]）])/i.test(label);
+}
 export function rankLines(lines) {
   const sorted = lines.map((line, index) => {
     const q = lineQuality(line.url);
     // Format and HTTPS indicate compatibility, never actual throughput.
-    const tier = (q.valid ? 0 : 2) + (q.direct ? 0 : 1);
+    const tier = (q.valid ? 0 : 2) + (q.direct ? 0 : 1);\n    const adHint = markedAsAdLine(line.name) ? 1 : 0;
     const score = q.secure ? 0 : 100; // CMS API failures do not measure media throughput.
-    return {line, index, tier, score, host: playbackHost(line.url)};
-  }).sort((a, b) => a.tier - b.tier || a.score - b.score || a.index - b.index);
+    return {line, index, tier, score, adHint, host: playbackHost(line.url)};
+  }).sort((a, b) => a.adHint - b.adHint || a.tier - b.tier || a.score - b.score || a.index - b.index);
   // Within each compatibility tier, expose independent CDN hosts first.
   // Keep every backup and preserve signed playback URLs verbatim.
   const ranked = [];
