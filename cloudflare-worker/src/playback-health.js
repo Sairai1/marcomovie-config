@@ -52,15 +52,16 @@ export function rankLines(lines) {
   const sorted = lines.map((line, index) => {
     const q = lineQuality(line.url);
     // Format and HTTPS indicate compatibility, never actual throughput.
-    const tier = (q.valid ? 0 : 2) + (q.direct ? 0 : 1);\n    const adHint = markedAsAdLine(line.name) ? 1 : 0;
+    const tier = (q.valid ? 0 : 2) + (q.direct ? 0 : 1);
+    const adHint = markedAsAdLine(line.name) ? 1 : 0;
     const score = q.secure ? 0 : 100; // CMS API failures do not measure media throughput.
     return {line, index, tier, score, adHint, host: playbackHost(line.url)};
   }).sort((a, b) => a.adHint - b.adHint || a.tier - b.tier || a.score - b.score || a.index - b.index);
   // Within each compatibility tier, expose independent CDN hosts first.
   // Keep every backup and preserve signed playback URLs verbatim.
   const ranked = [];
-  for (const tier of [...new Set(sorted.map(x => x.tier))]) {
-    const group = sorted.filter(x => x.tier === tier);
+  for (const groupKey of [...new Set(sorted.map(x => `${x.adHint}:${x.tier}`))]) {
+    const group = sorted.filter(x => `${x.adHint}:${x.tier}` === groupKey);
     const seenHosts = new Set();
     const deferred = [];
     for (const entry of group) {
