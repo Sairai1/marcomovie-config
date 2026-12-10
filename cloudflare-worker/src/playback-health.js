@@ -45,7 +45,7 @@ export function rankLines(lines) {
     const q = lineQuality(line.url);
     // Format and HTTPS indicate compatibility, never actual throughput.
     const tier = (q.valid ? 0 : 2) + (q.direct ? 0 : 1);
-    const score = (q.secure ? 0 : 100) + Math.min(800, sourcePenalty(line.siteKey));
+    const score = q.secure ? 0 : 100; // CMS API failures do not measure media throughput.
     return {line, index, tier, score, host: playbackHost(line.url)};
   }).sort((a, b) => a.tier - b.tier || a.score - b.score || a.index - b.index);
   // Within each compatibility tier, expose independent CDN hosts first.
