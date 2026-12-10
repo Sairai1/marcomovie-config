@@ -1,4 +1,4 @@
-// Conservative playback ranking: no server-side requests to untrusted media URLs.
+// Conservative playback ranking: never fetch arbitrary third-party media.
 const stats = new Map();
 export function recordHealth(key, latency, usable, now = Date.now()) {
   const old = stats.get(key);
@@ -11,31 +11,58 @@ export function sourcePenalty(key, now = Date.now()) {
   const s = stats.get(key);
   return s && now - s.at < 600000 ? s.failures * 900 + Math.min(800, s.ms * .2) : 0;
 }
+function parseEpisode(chunk) {
+  const at = chunk.indexOf("$");
+  if (at < 0) return null;
+  try {
+    const u = new URL(chunk.slice(at + 1).trim());
+    if (!["http:", "https:"].includes(u.protocol) || u.username || u.password) return null;
+    return u;
+  } catch { return null; }
+}
 export function lineQuality(value) {
   const chunks = String(value || "").split("#");
   let valid = 0, direct = 0, secure = 0;
   for (const chunk of chunks) {
-    const at = chunk.indexOf("$");
-    if (at < 0) continue;
-    try {
-      const u = new URL(chunk.slice(at + 1).trim());
-      if (!["http:", "https:"].includes(u.protocol) || u.username || u.password) continue;
-      valid++;
-      if (u.protocol === "https:") secure++;
-      if (/\.(m3u8|mp4|m4v|mov|mpd)$/i.test(u.pathname)) direct++;
-    } catch {}
+    const u = parseEpisode(chunk);
+    if (!u) continue;
+    valid++;
+    if (u.protocol === "https:") secure++;
+    if (/\.(m3u8|mp4|m4v|mov|mpd)$/i.test(u.pathname)) direct++;
   }
   return {valid, direct, secure};
 }
+// Different CMS sites often embed the same underlying CDN.
+export function playbackHost(value) {
+  for (const chunk of String(value || "").split("#")) {
+    const url = parseEpisode(chunk);
+    if (url) return url.hostname.toLowerCase();
+  }
+  return null;
+}
 export function rankLines(lines) {
-  return lines.map((line, index) => {
+  const sorted = lines.map((line, index) => {
     const q = lineQuality(line.url);
-    // Direct media format is a compatibility hint, not a speed measurement.
-    // CMS detail latency is NOT media segment throughput. Do not promote a
-    // stream just because its catalogue API answered quickly. Prefer
-    // compatible direct HTTPS URLs, then keep original source order stable.
-    const score = (q.valid ? 0 : 2000) + (q.direct ? 0 : 350)
-      + (q.secure ? 0 : 100) + Math.min(800, sourcePenalty(line.siteKey));
-    return {line, index, score};
-  }).sort((a,b) => a.score - b.score || a.index - b.index).map(x => x.line);
+    // Format and HTTPS indicate compatibility, never actual throughput.
+    const tier = (q.valid ? 0 : 2) + (q.direct ? 0 : 1);
+    const score = (q.secure ? 0 : 100) + Math.min(800, sourcePenalty(line.siteKey));
+    return {line, index, tier, score, host: playbackHost(line.url)};
+  }).sort((a, b) => a.tier - b.tier || a.score - b.score || a.index - b.index);
+  // Within each compatibility tier, expose independent CDN hosts first.
+  // Keep every backup and preserve signed playback URLs verbatim.
+  const ranked = [];
+  for (const tier of [...new Set(sorted.map(x => x.tier))]) {
+    const group = sorted.filter(x => x.tier === tier);
+    const seenHosts = new Set();
+    const deferred = [];
+    for (const entry of group) {
+      if (entry.host && seenHosts.has(entry.host)) deferred.push(entry);
+      else {
+        ranked.push(entry.line);
+        if (entry.host) seenHosts.add(entry.host);
+      }
+    }
+    ranked.push(...deferred.map(x => x.line));
+  }
+  return ranked;
 }
